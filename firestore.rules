@@ -1,0 +1,175 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function isMe(uid) { return signedIn() && request.auth.uid == uid; }
+    function post(pid) { return /databases/$(database)/documents/posts/$(pid); }
+    function profile(uid) { return /databases/$(database)/documents/profiles/$(uid); }
+    function changed() { return request.resource.data.diff(resource.data).affectedKeys(); }
+    function text(value, limit) { return value is string && value.size() <= limit; }
+    function optionalText(value, limit) { return value == null || text(value, limit); }
+    // Moves a counter by exactly one and never below zero.
+    function step(field, by) {
+      return request.resource.data[field] == resource.data[field] + by && request.resource.data[field] >= 0;
+    }
+    function blockedBy(uid) {
+      return exists(/databases/$(database)/documents/users/$(uid)/blocks/$(request.auth.uid));
+    }
+    function validMark(uid) {
+      return request.resource.data.keys().hasOnly(['uid', 'createdAt'])
+        && request.resource.data.uid == uid
+        && request.resource.data.createdAt == request.time;
+    }
+
+    // A person's own library. Nobody else can read it.
+    match /users/{uid}/{collection}/{id} {
+      allow read, write: if isMe(uid) && collection in ['categories', 'quizzes', 'blocks'];
+    }
+
+    match /profiles/{uid} {
+      allow read: if true;
+      allow create: if isMe(uid)
+        && request.resource.data.keys().hasOnly(['name', 'photoUrl', 'bio', 'followerCount', 'followingCount', 'postCount', 'createdAt'])
+        && validProfileText()
+        && request.resource.data.followerCount == 0
+        && request.resource.data.followingCount == 0
+        && request.resource.data.postCount == 0;
+      allow update: if (isMe(uid) && changed().hasOnly(['name', 'photoUrl', 'bio']) && validProfileText())
+        || (isMe(uid) && changed().hasOnly(['followingCount']) && (step('followingCount', 1) || step('followingCount', -1)))
+        || (isMe(uid) && changed().hasOnly(['postCount']) && (step('postCount', 1) || step('postCount', -1)))
+        || (signedIn() && changed().hasOnly(['followerCount']) && followerCountMatches());
+      allow delete: if isMe(uid);
+
+      function validProfileText() {
+        return text(request.resource.data.name, 80)
+          && text(request.resource.data.bio, 200)
+          && optionalText(request.resource.data.photoUrl, 2000);
+      }
+      function followerPath() {
+        return /databases/$(database)/documents/profiles/$(uid)/followers/$(request.auth.uid);
+      }
+      function followerCountMatches() {
+        return (step('followerCount', 1) && !exists(followerPath()) && existsAfter(followerPath()))
+          || (step('followerCount', -1) && exists(followerPath()) && !existsAfter(followerPath()));
+      }
+
+      match /followers/{fid} {
+        allow read: if signedIn();
+        allow create: if isMe(fid) && fid != uid && validMark(fid) && !blockedBy(uid)
+          && getAfter(profile(uid)).data.followerCount == get(profile(uid)).data.followerCount + 1;
+        allow delete: if isMe(uid) || (isMe(fid) && (!exists(profile(uid))
+          || getAfter(profile(uid)).data.followerCount == get(profile(uid)).data.followerCount - 1));
+      }
+      match /following/{tid} {
+        allow read: if signedIn();
+        allow create: if isMe(uid) && validMark(tid);
+        allow delete: if isMe(uid);
+      }
+    }
+
+    match /posts/{pid} {
+      allow read: if true;
+      allow create: if signedIn() && validPost()
+        && request.resource.data.authorId == request.auth.uid
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.likeCount == 0
+        && request.resource.data.commentCount == 0
+        && request.resource.data.importCount == 0;
+      allow update: if (signedIn() && resource.data.authorId == request.auth.uid
+            && changed().hasOnly(['authorName', 'authorPhotoUrl', 'title', 'description', 'keywords']) && validPost())
+        || (signedIn() && changed().hasOnly(['likeCount']) && likeMatches())
+        || (signedIn() && changed().hasOnly(['importCount']) && importMatches())
+        || (signedIn() && changed().hasOnly(['commentCount', 'lastCommentId']) && commentMatches());
+      allow delete: if signedIn() && resource.data.authorId == request.auth.uid;
+
+      function validPost() {
+        let d = request.resource.data;
+        return d.keys().hasOnly(['type', 'title', 'description', 'authorId', 'authorName', 'authorPhotoUrl',
+            'originalAuthorName', 'quizCount', 'questionCount', 'keywords', 'likeCount', 'commentCount',
+            'importCount', 'lastCommentId', 'createdAt'])
+          && d.type in ['QUIZ', 'CATEGORY']
+          && text(d.title, 80) && d.title.size() > 0
+          && text(d.description, 500)
+          && text(d.authorName, 80)
+          && optionalText(d.authorPhotoUrl, 2000)
+          && optionalText(d.originalAuthorName, 80)
+          && d.quizCount is int && d.quizCount >= 1 && d.quizCount <= 50
+          && d.questionCount is int && d.questionCount >= 1
+          && d.keywords is list && d.keywords.size() <= 200;
+      }
+      function mine(collection) {
+        return /databases/$(database)/documents/posts/$(pid)/$(collection)/$(request.auth.uid);
+      }
+      function likeMatches() {
+        return (step('likeCount', 1) && !exists(mine('likes')) && existsAfter(mine('likes')))
+          || (step('likeCount', -1) && exists(mine('likes')) && !existsAfter(mine('likes')));
+      }
+      function importMatches() {
+        return step('importCount', 1) && !exists(mine('imports')) && existsAfter(mine('imports'));
+      }
+      function commentPath() {
+        return /databases/$(database)/documents/posts/$(pid)/comments/$(request.resource.data.lastCommentId);
+      }
+      function commentMatches() {
+        return (step('commentCount', 1) && !exists(commentPath()) && existsAfter(commentPath()))
+          || (step('commentCount', -1) && exists(commentPath()) && !existsAfter(commentPath()));
+      }
+
+      // Uploaded before the post itself, so a post never appears without its questions.
+      match /content/{cid} {
+        allow read: if true;
+        allow create, update: if signedIn() && request.resource.data.authorId == request.auth.uid
+          && (!exists(post(pid)) || get(post(pid)).data.authorId == request.auth.uid)
+          && (resource == null || resource.data.authorId == request.auth.uid);
+        allow delete: if signedIn() && resource.data.authorId == request.auth.uid;
+      }
+      match /likes/{uid} {
+        allow read: if signedIn();
+        allow create: if isMe(uid) && validMark(uid)
+          && getAfter(post(pid)).data.likeCount == get(post(pid)).data.likeCount + 1;
+        allow delete: if signedIn() && (!exists(post(pid)) || (isMe(uid)
+          && getAfter(post(pid)).data.likeCount == get(post(pid)).data.likeCount - 1));
+      }
+      match /imports/{uid} {
+        allow read: if signedIn();
+        allow create: if isMe(uid) && validMark(uid)
+          && getAfter(post(pid)).data.importCount == get(post(pid)).data.importCount + 1;
+        allow delete: if isMe(uid) || (signedIn() && !exists(post(pid)));
+      }
+      match /comments/{cid} {
+        allow read: if true;
+        allow create: if signedIn()
+          && request.resource.data.keys().hasOnly(['authorId', 'authorName', 'authorPhotoUrl', 'text', 'createdAt'])
+          && request.resource.data.authorId == request.auth.uid
+          && request.resource.data.createdAt == request.time
+          && text(request.resource.data.authorName, 80)
+          && optionalText(request.resource.data.authorPhotoUrl, 2000)
+          && text(request.resource.data.text, 500) && request.resource.data.text.size() > 0
+          && getAfter(post(pid)).data.commentCount == get(post(pid)).data.commentCount + 1
+          && getAfter(post(pid)).data.lastCommentId == cid
+          && !blockedBy(get(post(pid)).data.authorId);
+        allow delete: if signedIn() && (!exists(post(pid))
+          || ((resource.data.authorId == request.auth.uid || get(post(pid)).data.authorId == request.auth.uid)
+            && getAfter(post(pid)).data.commentCount == get(post(pid)).data.commentCount - 1
+            && getAfter(post(pid)).data.lastCommentId == cid));
+      }
+    }
+
+    // Used when an account is deleted, to find what the person left on other people's posts.
+    match /{path=**}/likes/{id} { allow list: if signedIn() && resource.data.uid == request.auth.uid; }
+    match /{path=**}/imports/{id} { allow list: if signedIn() && resource.data.uid == request.auth.uid; }
+    match /{path=**}/comments/{id} { allow list: if signedIn() && resource.data.authorId == request.auth.uid; }
+
+    // Only readable in the Firebase console.
+    match /reports/{id} {
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['target', 'targetId', 'reason', 'reporterId', 'createdAt'])
+        && request.resource.data.reporterId == request.auth.uid
+        && request.resource.data.target in ['POST', 'COMMENT', 'PROFILE']
+        && text(request.resource.data.targetId, 300)
+        && text(request.resource.data.reason, 500);
+    }
+  }
+}

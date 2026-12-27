@@ -5,6 +5,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import com.cihat.egitim.lottieanimation.domain.model.ThemeMode
 import com.cihat.egitim.lottieanimation.ui.theme.ThemeMode
 
 private val DarkColorScheme = darkColorScheme(

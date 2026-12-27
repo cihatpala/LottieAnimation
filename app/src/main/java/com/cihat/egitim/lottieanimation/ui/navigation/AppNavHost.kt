@@ -1,435 +1,310 @@
 package com.cihat.egitim.lottieanimation.ui.navigation
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
-import androidx.navigation.NavType
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.createSavedStateHandle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavHostController
-import androidx.navigation.NavController
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
-import android.net.Uri
-import com.cihat.egitim.lottieanimation.viewmodel.AuthViewModel
-import com.cihat.egitim.lottieanimation.viewmodel.QuizViewModel
-import com.cihat.egitim.lottieanimation.ui.components.BottomTab
-import com.cihat.egitim.lottieanimation.ui.theme.ThemeMode
-import com.cihat.egitim.lottieanimation.ui.screens.AuthScreen
-import com.cihat.egitim.lottieanimation.ui.screens.LoginScreen
-import com.cihat.egitim.lottieanimation.ui.screens.BoxListScreen
-import com.cihat.egitim.lottieanimation.ui.screens.HomeFeedScreen
-import com.cihat.egitim.lottieanimation.ui.screens.FolderListScreen
-import com.cihat.egitim.lottieanimation.ui.screens.ProfileScreen
-import com.cihat.egitim.lottieanimation.ui.screens.UserProfileScreen
-import com.cihat.egitim.lottieanimation.ui.screens.PublicUserProfileScreen
-import com.cihat.egitim.lottieanimation.ui.screens.QuestionListScreen
-import com.cihat.egitim.lottieanimation.ui.screens.QuizListScreen
-import com.cihat.egitim.lottieanimation.ui.screens.QuizScreen
-import com.cihat.egitim.lottieanimation.ui.screens.SettingsScreen
-import com.cihat.egitim.lottieanimation.ui.screens.SplashScreen
-import kotlinx.coroutines.delay
-
-sealed class Screen(val route: String) {
-    data object Splash : Screen("splash")
-    data object Auth : Screen("auth")
-    data object Login : Screen("login")
-    data object Settings : Screen("settings")
-    data object QuizList : Screen("quizList")
-    data object FolderList : Screen("folderList")
-    data object Profile : Screen("profile")
-    data object MyProfile : Screen("myProfile")
-    data object PublicProfile : Screen("publicProfile") {
-        const val usernameArg = "username"
-        const val nameArg = "name"
-        const val photoArg = "photo"
-        fun createRoute(username: String, name: String, photoUrl: String?): String {
-            val u = Uri.encode(username)
-            val n = Uri.encode(name)
-            val p = Uri.encode(photoUrl ?: "")
-            return "publicProfile?$usernameArg=$u&$nameArg=$n&$photoArg=$p"
-        }
-    }
-    data object BoxList : Screen("boxList")
-    data object HomeFeed : Screen("homeFeed")
-    data object Quiz : Screen("quiz")
-    data object QuestionList : Screen("questionList/{boxIndex}") {
-        const val boxArg = "boxIndex"
-        fun createRoute(boxIndex: Int) = "questionList/$boxIndex"
-    }
-}
+import com.cihat.egitim.lottieanimation.di.AppContainer
+import com.cihat.egitim.lottieanimation.domain.model.Post
+import com.cihat.egitim.lottieanimation.domain.model.PostType
+import com.cihat.egitim.lottieanimation.ui.auth.AuthScreen
+import com.cihat.egitim.lottieanimation.ui.auth.AuthViewModel
+import com.cihat.egitim.lottieanimation.ui.categories.CategoriesActions
+import com.cihat.egitim.lottieanimation.ui.categories.CategoriesScreen
+import com.cihat.egitim.lottieanimation.ui.categories.CategoriesViewModel
+import com.cihat.egitim.lottieanimation.ui.common.Messages
+import com.cihat.egitim.lottieanimation.ui.common.PostChanges
+import com.cihat.egitim.lottieanimation.ui.components.PostActions
+import com.cihat.egitim.lottieanimation.ui.explore.ExploreScreen
+import com.cihat.egitim.lottieanimation.ui.explore.ExploreViewModel
+import com.cihat.egitim.lottieanimation.ui.library.LibraryActions
+import com.cihat.egitim.lottieanimation.ui.library.LibraryScreen
+import com.cihat.egitim.lottieanimation.ui.library.LibraryViewModel
+import com.cihat.egitim.lottieanimation.ui.post.PostScreen
+import com.cihat.egitim.lottieanimation.ui.post.PostScreenActions
+import com.cihat.egitim.lottieanimation.ui.post.PostViewModel
+import com.cihat.egitim.lottieanimation.ui.profile.ProfileActions
+import com.cihat.egitim.lottieanimation.ui.profile.ProfileScreen
+import com.cihat.egitim.lottieanimation.ui.profile.ProfileViewModel
+import com.cihat.egitim.lottieanimation.ui.questions.QuestionEditorScreen
+import com.cihat.egitim.lottieanimation.ui.questions.QuestionEditorViewModel
+import com.cihat.egitim.lottieanimation.ui.questions.QuestionListScreen
+import com.cihat.egitim.lottieanimation.ui.questions.QuestionListViewModel
+import com.cihat.egitim.lottieanimation.ui.settings.BlockedUsersScreen
+import com.cihat.egitim.lottieanimation.ui.settings.BlockedUsersViewModel
+import com.cihat.egitim.lottieanimation.ui.settings.SettingsActions
+import com.cihat.egitim.lottieanimation.ui.settings.SettingsScreen
+import com.cihat.egitim.lottieanimation.ui.settings.SettingsViewModel
+import com.cihat.egitim.lottieanimation.ui.share.ShareScreen
+import com.cihat.egitim.lottieanimation.ui.share.ShareViewModel
+import com.cihat.egitim.lottieanimation.ui.study.StudyActions
+import com.cihat.egitim.lottieanimation.ui.study.StudyScreen
+import com.cihat.egitim.lottieanimation.ui.study.StudyViewModel
 
 @Composable
 fun AppNavHost(
     navController: NavHostController,
-    authViewModel: AuthViewModel,
-    quizViewModel: QuizViewModel,
-    themeMode: ThemeMode,
-    onThemeChange: (ThemeMode) -> Unit,
+    container: AppContainer,
+    messages: Messages,
+    changes: PostChanges,
     openDrawer: () -> Unit,
-    closeDrawer: () -> Unit
+    modifier: Modifier = Modifier
 ) {
-    var currentTab by rememberSaveable { mutableStateOf(BottomTab.HOME) }
-    DisposableEffect(navController) {
-        val listener = NavController.OnDestinationChangedListener { _, destination, _ ->
-            when (destination.route) {
-                Screen.QuizList.route -> currentTab = BottomTab.HOME
-                Screen.HomeFeed.route -> currentTab = BottomTab.EXPLORE
-                Screen.Profile.route -> currentTab = BottomTab.PROFILE
-            }
-        }
-        navController.addOnDestinationChangedListener(listener)
-        onDispose { navController.removeOnDestinationChangedListener(listener) }
-    }
-    NavHost(navController = navController, startDestination = Screen.Splash.route) {
-        composable(Screen.Splash.route) {
-            LaunchedEffect(authViewModel.isSessionLoaded) {
-                if (!authViewModel.isSessionLoaded) return@LaunchedEffect
-                delay(2500)
-                navController.navigate(Screen.QuizList.route) {
-                    popUpTo(Screen.Splash.route) { inclusive = true }
-                }
-            }
-            SplashScreen()
-        }
-        composable(Screen.Auth.route) {
-            AuthScreen(
-                onGoogle = {
-                    navController.navigate(Screen.QuizList.route) {
-                        popUpTo(Screen.Auth.route) { inclusive = true }
-                    }
-                },
-                onBack = { navController.popBackStack() },
-                onLogin = { navController.navigate(Screen.Login.route) },
-                bottomTab = currentTab,
-                onMenu = openDrawer,
-                onTab = { tab ->
-                    closeDrawer()
-                    currentTab = tab
-                    when (tab) {
-                        BottomTab.HOME -> navController.navigate(Screen.QuizList.route)
-                        BottomTab.EXPLORE -> navController.navigate(Screen.HomeFeed.route)
-                        BottomTab.PROFILE -> navController.navigate(Screen.Profile.route)
-                    }
-                }
+    val library = container.library
+    val auth = container.auth
+    val social = container.social
+    val back: () -> Unit = { navController.popBackStack() }
+    val signIn: () -> Unit = { navController.navigate(Routes.AUTH) }
+    fun go(route: String) = navController.navigate(route) { launchSingleTop = true }
+
+    fun postActions(onLike: (Post) -> Unit) = PostActions(
+        onOpen = { go(Routes.post(it.id)) },
+        onAuthor = { go(Routes.user(it)) },
+        onLike = { if (auth.user.value == null) signIn() else onLike(it) }
+    )
+
+    NavHost(navController, startDestination = Routes.LIBRARY, modifier = modifier) {
+        composable(Routes.LIBRARY) {
+            val vm = viewModel { LibraryViewModel(library, auth, messages, createSavedStateHandle()) }
+            val state by vm.state.collectAsStateWithLifecycle()
+            LibraryScreen(
+                state,
+                LibraryActions(
+                    onMenu = openDrawer,
+                    onSelectCategory = vm::selectCategory,
+                    onCreateQuiz = { name, boxes, category -> vm.createQuiz(name, boxes, category) },
+                    onUpdateQuiz = { id, name, category -> vm.updateQuiz(id, name, category) },
+                    onDeleteQuiz = { vm.deleteQuiz(it) },
+                    onReorder = { vm.reorder(it) },
+                    onStudy = { id, box, reversed -> go(Routes.study(id, box, reversed)) },
+                    onStudyDue = { go(Routes.studyDue()) },
+                    onOpenBox = { id, box -> go(Routes.questions(id, box)) },
+                    onAddQuestion = { go(Routes.newQuestion(it)) },
+                    onShare = { go(Routes.share(PostType.QUIZ, it)) },
+                    onAuthor = { go(Routes.user(it)) }
+                )
             )
         }
-        composable(Screen.Login.route) {
-            LoginScreen(
-                onLogin = { email, pass, result ->
-                    authViewModel.login(email, pass) { success ->
-                        result(success)
-                        if (success) {
-                            navController.navigate(Screen.QuizList.route) {
-                                popUpTo(Screen.Login.route) { inclusive = true }
-                            }
-                        } else {
-                            android.widget.Toast.makeText(
-                                navController.context,
-                                "Giriş başarısız",
-                                android.widget.Toast.LENGTH_SHORT
-                            ).show()
-                        }
+        composable(Routes.CATEGORIES) {
+            val vm = viewModel { CategoriesViewModel(library, messages) }
+            val state by vm.state.collectAsStateWithLifecycle()
+            // The library screen is always below this one, so its filter can be set directly.
+            val libraryEntry = remember(it) { navController.getBackStackEntry(Routes.LIBRARY) }
+            val libraryVm = viewModel(libraryEntry) { LibraryViewModel(library, auth, messages, createSavedStateHandle()) }
+            CategoriesScreen(
+                state,
+                CategoriesActions(
+                    onBack = back,
+                    onCreate = { name, parent -> vm.create(name, parent) },
+                    onRename = { id, name -> vm.rename(id, name) },
+                    onDelete = { id -> vm.delete(id) },
+                    onShare = { id -> go(Routes.share(PostType.CATEGORY, id)) },
+                    onShowQuizzes = { id ->
+                        libraryVm.selectCategory(id)
+                        navController.popBackStack(Routes.LIBRARY, inclusive = false)
                     }
-                },
-                onBack = { navController.popBackStack() },
-                onForgot = {},
-                onSignup = { navController.navigate(Screen.Auth.route) },
-                bottomTab = currentTab,
-                onMenu = openDrawer,
-                onTab = { tab ->
-                    closeDrawer()
-                    currentTab = tab
-                    when (tab) {
-                        BottomTab.HOME -> navController.navigate(Screen.QuizList.route)
-                        BottomTab.EXPLORE -> navController.navigate(Screen.HomeFeed.route)
-                        BottomTab.PROFILE -> navController.navigate(Screen.Profile.route)
-                    }
-                }
-            )
-        }
-        composable(Screen.Profile.route) {
-            ProfileScreen(
-                bottomTab = currentTab,
-                onMenu = openDrawer,
-                onTab = { tab ->
-                    closeDrawer()
-                    currentTab = tab
-                    when (tab) {
-                        BottomTab.HOME -> navController.navigate(Screen.QuizList.route)
-                        BottomTab.EXPLORE -> navController.navigate(Screen.HomeFeed.route)
-                        BottomTab.PROFILE -> navController.navigate(Screen.Profile.route)
-                    }
-                }
-            )
-        }
-        composable(Screen.MyProfile.route) {
-            UserProfileScreen(
-                user = authViewModel.currentUser,
-                storedUser = authViewModel.storedUser,
-                onBack = { navController.popBackStack() },
-                bottomTab = currentTab,
-                onMenu = openDrawer,
-                onTab = { tab ->
-                    closeDrawer()
-                    currentTab = tab
-                    when (tab) {
-                        BottomTab.HOME -> navController.navigate(Screen.QuizList.route)
-                        BottomTab.EXPLORE -> navController.navigate(Screen.HomeFeed.route)
-                        BottomTab.PROFILE -> navController.navigate(Screen.Profile.route)
-                    }
-                }
-            )
-        }
-        composable(Screen.Settings.route) {
-            SettingsScreen(
-                themeMode = themeMode,
-                onThemeChange = onThemeChange,
-                onBack = { navController.popBackStack() },
-                bottomTab = currentTab,
-                onMenu = openDrawer,
-                onTab = { tab ->
-                    closeDrawer()
-                    currentTab = tab
-                    when (tab) {
-                        BottomTab.HOME -> navController.navigate(Screen.QuizList.route)
-                        BottomTab.EXPLORE -> navController.navigate(Screen.HomeFeed.route)
-                        BottomTab.PROFILE -> navController.navigate(Screen.Profile.route)
-                    }
-                }
-            )
-        }
-        composable(Screen.FolderList.route) {
-                FolderListScreen(
-                    folders = quizViewModel.folders,
-                    onRename = { index, name -> quizViewModel.renameFolder(index, name) },
-                    onDelete = { index -> quizViewModel.deleteFolder(index) },
-                    onRenameHeading = { f, path, n -> quizViewModel.renameHeading(f, path, n) },
-                    onDeleteHeading = { f, path -> quizViewModel.deleteHeading(f, path) },
-                    onAddHeading = { f, path, n -> quizViewModel.addHeading(f, path, n) },
-                    onCreate = { name, subs -> quizViewModel.createFolder(name, subs) },
-                    onBack = { navController.popBackStack() },
-                    bottomTab = currentTab,
-                    onTab = { tab ->
-                        closeDrawer()
-                        currentTab = tab
-                        when (tab) {
-                            BottomTab.HOME -> navController.navigate(Screen.QuizList.route)
-                            BottomTab.EXPLORE -> navController.navigate(Screen.HomeFeed.route)
-                            BottomTab.PROFILE -> navController.navigate(Screen.Profile.route)
-                        }
-                    },
-                    onMenu = openDrawer
-            )
-        }
-        composable(Screen.QuizList.route) {
-            QuizListScreen(
-                quizzes = quizViewModel.quizzes,
-                folders = quizViewModel.folders,
-                currentUser = authViewModel.currentUser,
-                storedUser = authViewModel.storedUser,
-                onQuiz = { quizIdx, boxIdx ->
-                    quizViewModel.setCurrentQuiz(quizIdx)
-                    if (quizViewModel.startQuiz(boxIdx)) {
-                        navController.navigate(Screen.Quiz.route)
-                    } else {
-                        android.widget.Toast.makeText(
-                            navController.context,
-                            "Bu kutuda soru yok",
-                            android.widget.Toast.LENGTH_SHORT
-                        ).show()
-                    }
-                },
-                onView = { quizIdx, boxIdx ->
-                    quizViewModel.setCurrentQuiz(quizIdx)
-                    navController.navigate(Screen.QuestionList.createRoute(boxIdx))
-                },
-                onRename = { index, name -> quizViewModel.renameQuiz(index, name) },
-                onDelete = { index -> quizViewModel.deleteQuiz(index) },
-                onMoveQuiz = { from, to -> quizViewModel.moveQuiz(from, to) },
-                onCreate = { name, count, folderId ->
-                    val photo = authViewModel.currentUser?.photoUrl?.toString() ?: authViewModel.storedUser?.photoUrl
-                    val displayName = authViewModel.currentUser?.displayName ?: authViewModel.storedUser?.name
-                    quizViewModel.createQuiz(name, count, emptyList(), folderId, photo, displayName)
-                },
-                onCreateWithQuestion = { name, count, folderId, topic, sub, q, a ->
-                    val photo = authViewModel.currentUser?.photoUrl?.toString() ?: authViewModel.storedUser?.photoUrl
-                    val displayName = authViewModel.currentUser?.displayName ?: authViewModel.storedUser?.name
-                    quizViewModel.createQuizWithQuestion(name, count, folderId, topic, sub, q, a, photo, displayName)
-                },
-                onAddQuestion = { q, a, topic, sub, box ->
-                    quizViewModel.addQuestion(q, a, topic, sub, box)
-                },
-                onClaimQuiz = { idx ->
-                    quizViewModel.claimQuiz(idx)
-                },
-                onSetCurrentQuiz = { idx -> quizViewModel.setCurrentQuiz(idx) },
-                onUser = { username, name, photo ->
-                    navController.navigate(
-                        Screen.PublicProfile.createRoute(
-                            username = username,
-                            name = name,
-                            photoUrl = photo
-                        )
-                    )
-                },
-                onFolders = { navController.navigate(Screen.FolderList.route) },
-                onBack = { navController.popBackStack() },
-                bottomTab = currentTab,
-                onTab = { tab ->
-                    closeDrawer()
-                    currentTab = tab
-                    when (tab) {
-                        BottomTab.HOME -> navController.navigate(Screen.QuizList.route)
-                        BottomTab.EXPLORE -> navController.navigate(Screen.HomeFeed.route)
-                        BottomTab.PROFILE -> navController.navigate(Screen.Profile.route)
-                    }
-                },
-                onMenu = openDrawer
-            )
-        }
-        composable(Screen.BoxList.route) {
-            BoxListScreen(
-                quizName = quizViewModel.currentQuizName,
-                folderName = quizViewModel.currentQuizFolderName,
-                boxes = quizViewModel.boxes,
-                headings = quizViewModel.currentQuizHeadingOptions,
-                onQuiz = { index ->
-                    if (quizViewModel.startQuiz(index)) {
-                        navController.navigate(Screen.Quiz.route)
-                    } else {
-                        android.widget.Toast.makeText(
-                            navController.context,
-                            "Bu kutuda soru yok",
-                            android.widget.Toast.LENGTH_SHORT
-                        ).show()
-                    }
-                },
-                onAddQuestion = { q, a, topic, sub, box ->
-                    quizViewModel.addQuestion(q, a, topic, sub, box)
-                },
-                onView = { index -> navController.navigate(Screen.QuestionList.createRoute(index)) },
-                onBack = { navController.popBackStack() },
-                onLogout = {
-                    authViewModel.logout(navController.context)
-                    navController.navigate(Screen.QuizList.route) {
-                        popUpTo(Screen.BoxList.route) { inclusive = true }
-                    }
-                },
-                bottomTab = currentTab,
-                onTab = { tab ->
-                    closeDrawer()
-                    currentTab = tab
-                    when (tab) {
-                        BottomTab.HOME -> navController.navigate(Screen.QuizList.route)
-                        BottomTab.EXPLORE -> navController.navigate(Screen.HomeFeed.route)
-                        BottomTab.PROFILE -> navController.navigate(Screen.Profile.route)
-                    }
-                },
-                onMenu = openDrawer
-            )
-        }
-        composable(Screen.HomeFeed.route) {
-            val canPop = navController.previousBackStackEntry != null
-            HomeFeedScreen(
-                quizzes = quizViewModel.publicQuizzes,
-                onImport = { index ->
-                    quizViewModel.importQuiz(quizViewModel.publicQuizzes[index])
-                    android.widget.Toast.makeText(
-                        navController.context,
-                        "Quiz imported",
-                        android.widget.Toast.LENGTH_SHORT
-                    ).show()
-                    navController.navigate(Screen.QuizList.route)
-                },
-                onUser = { quiz ->
-                    navController.navigate(
-                        Screen.PublicProfile.createRoute(
-                            username = quiz.author,
-                            name = quiz.authorName,
-                            photoUrl = quiz.authorPhotoUrl
-                        )
-                    )
-                },
-                showBack = canPop,
-                onBack = { navController.popBackStack() },
-                bottomTab = currentTab,
-                onTab = { tab ->
-                    closeDrawer()
-                    currentTab = tab
-                    when (tab) {
-                        BottomTab.HOME -> navController.navigate(Screen.QuizList.route)
-                        BottomTab.EXPLORE -> {}
-                        BottomTab.PROFILE -> navController.navigate(Screen.Profile.route)
-                    }
-                },
-                onMenu = openDrawer
-            )
-        }
-        composable(Screen.Quiz.route) {
-            QuizScreen(
-                question = quizViewModel.currentQuestion,
-                isAnswerVisible = quizViewModel.isAnswerVisible,
-                onReveal = { quizViewModel.revealAnswer() },
-                onAnswer = { correct ->
-                    val more = quizViewModel.onAnswerSelected(correct)
-                    if (!more) navController.popBackStack()
-                },
-                onQuit = { navController.popBackStack() },
-                onMenu = openDrawer
+                )
             )
         }
         composable(
-            route = Screen.QuestionList.route,
-            arguments = listOf(navArgument(Screen.QuestionList.boxArg) { type = NavType.IntType })
-        ) { backStackEntry ->
-            val index = backStackEntry.arguments?.getInt(Screen.QuestionList.boxArg) ?: 0
+            Routes.QUESTIONS,
+            arguments = listOf(navArgument(Routes.BOX) { type = NavType.IntType })
+        ) { entry ->
+            val quizId = entry.string(Routes.QUIZ_ID).orEmpty()
+            val box = entry.arguments?.getInt(Routes.BOX) ?: 0
+            val vm = viewModel { QuestionListViewModel(library, messages, quizId, box) }
+            val state by vm.state.collectAsStateWithLifecycle()
             QuestionListScreen(
-                questions = quizViewModel.boxes.getOrNull(index).orEmpty(),
-                headings = quizViewModel.currentQuizHeadingOptions,
-                onEdit = { qIdx, q -> quizViewModel.editQuestion(index, qIdx, q) },
-                onDelete = { qIdx -> quizViewModel.deleteQuestion(index, qIdx) },
-                onBack = { navController.popBackStack() },
-                onMenu = openDrawer
+                state,
+                onBack = back,
+                onAdd = { go(Routes.newQuestion(quizId, box)) },
+                onEdit = { go(Routes.editQuestion(quizId, it)) },
+                onDelete = { vm.delete(it) }
             )
         }
         composable(
-            route = Screen.PublicProfile.route + "?" +
-                    "${Screen.PublicProfile.usernameArg}={${Screen.PublicProfile.usernameArg}}&" +
-                    "${Screen.PublicProfile.nameArg}={${Screen.PublicProfile.nameArg}}&" +
-                    "${Screen.PublicProfile.photoArg}={${Screen.PublicProfile.photoArg}}",
+            Routes.EDITOR,
             arguments = listOf(
-                navArgument(Screen.PublicProfile.usernameArg) { type = NavType.StringType },
-                navArgument(Screen.PublicProfile.nameArg) { type = NavType.StringType },
-                navArgument(Screen.PublicProfile.photoArg) {
-                    type = NavType.StringType
-                    defaultValue = ""
-                }
+                navArgument(Routes.QUESTION_ID) { type = NavType.StringType; nullable = true },
+                navArgument(Routes.BOX) { type = NavType.IntType; defaultValue = 0 }
             )
-        ) { backStackEntry ->
-            val username = backStackEntry.arguments?.getString(Screen.PublicProfile.usernameArg) ?: ""
-            val name = backStackEntry.arguments?.getString(Screen.PublicProfile.nameArg) ?: ""
-            val photo = backStackEntry.arguments?.getString(Screen.PublicProfile.photoArg)
-            PublicUserProfileScreen(
-                username = username,
-                fullName = name,
-                photoUrl = photo.takeIf { !it.isNullOrEmpty() },
-                onBack = { navController.popBackStack() },
-                bottomTab = currentTab,
-                onMenu = openDrawer,
-                onTab = { tab ->
-                    closeDrawer()
-                    currentTab = tab
-                    when (tab) {
-                        BottomTab.HOME -> navController.navigate(Screen.QuizList.route)
-                        BottomTab.EXPLORE -> navController.navigate(Screen.HomeFeed.route)
-                        BottomTab.PROFILE -> navController.navigate(Screen.Profile.route)
+        ) { entry ->
+            val vm = viewModel {
+                QuestionEditorViewModel(
+                    library, messages, entry.string(Routes.QUIZ_ID).orEmpty(),
+                    entry.string(Routes.QUESTION_ID), entry.arguments?.getInt(Routes.BOX) ?: 0
+                )
+            }
+            val state by vm.state.collectAsStateWithLifecycle()
+            QuestionEditorScreen(
+                state,
+                onEdit = vm::edit,
+                onRemoveOption = vm::removeOption,
+                onSave = { vm.save(onDone = back) },
+                onSaveAndNext = { vm.save(onDone = null) },
+                onBack = back
+            )
+        }
+        composable(
+            Routes.STUDY,
+            arguments = listOf(
+                navArgument(Routes.QUIZ_ID) { type = NavType.StringType; nullable = true },
+                navArgument(Routes.BOX) { type = NavType.IntType; defaultValue = Routes.ALL_BOXES },
+                navArgument(Routes.REVERSED) { type = NavType.BoolType; defaultValue = false }
+            )
+        ) { entry ->
+            val vm = viewModel {
+                StudyViewModel(
+                    library, messages, createSavedStateHandle(),
+                    quizId = entry.string(Routes.QUIZ_ID),
+                    box = entry.arguments?.getInt(Routes.BOX)?.takeIf { it != Routes.ALL_BOXES },
+                    reversed = entry.arguments?.getBoolean(Routes.REVERSED) ?: false
+                )
+            }
+            val state by vm.state.collectAsStateWithLifecycle()
+            StudyScreen(
+                state,
+                StudyActions(
+                    onReveal = vm::reveal,
+                    onAnswerCard = vm::answerCard,
+                    onChooseOption = vm::chooseOption,
+                    onNext = { vm.next() },
+                    onRetryWrong = { vm.retryWrong() },
+                    onQuit = back
+                )
+            )
+        }
+        composable(Routes.SHARE) { entry ->
+            val type = PostType.valueOf(entry.string(Routes.TYPE) ?: PostType.QUIZ.name)
+            val vm = viewModel { ShareViewModel(library, social, messages, type, entry.string(Routes.ID).orEmpty()) }
+            val state by vm.state.collectAsStateWithLifecycle()
+            val user by auth.user.collectAsStateWithLifecycle()
+            ShareScreen(
+                state,
+                isSignedIn = user != null,
+                onTitle = vm::setTitle,
+                onDescription = vm::setDescription,
+                onPublish = {
+                    vm.publish { id ->
+                        navController.navigate(Routes.post(id)) { popUpTo(Routes.SHARE) { inclusive = true } }
                     }
-                }
+                },
+                onSignIn = signIn,
+                onBack = back
             )
+        }
+        composable(Routes.EXPLORE) {
+            val vm = viewModel { ExploreViewModel(auth, social, messages, changes) }
+            val state by vm.state.collectAsStateWithLifecycle()
+            ExploreScreen(
+                state,
+                actions = postActions(vm::toggleLike),
+                onMenu = openDrawer,
+                onSort = vm::setSort,
+                onQuery = vm::setQuery,
+                onRefresh = vm::refresh,
+                onLoadMore = vm::loadMore,
+                onSignIn = signIn
+            )
+        }
+        composable(Routes.POST) { entry ->
+            val vm = viewModel { PostViewModel(auth, social, library, messages, changes, entry.string(Routes.POST_ID).orEmpty()) }
+            val state by vm.state.collectAsStateWithLifecycle()
+            PostScreen(
+                state,
+                PostScreenActions(
+                    onBack = back,
+                    onRetry = { vm.load() },
+                    onAuthor = { go(Routes.user(it)) },
+                    onLike = vm::toggleLike,
+                    onImport = vm::import,
+                    onComment = vm::addComment,
+                    onDeleteComment = { vm.deleteComment(it) },
+                    onDeletePost = { vm.deletePost(back) },
+                    onReport = { target, id, reason -> vm.report(target, id, reason) },
+                    onSignIn = signIn
+                )
+            )
+        }
+        composable(Routes.PROFILE) { Profile(container, messages, changes, null, null, openDrawer, signIn) { postActions(it) } }
+        composable(Routes.USER) { entry ->
+            Profile(container, messages, changes, entry.string(Routes.UID), back, null, signIn) { postActions(it) }
+        }
+        composable(Routes.AUTH) {
+            val vm = viewModel { AuthViewModel(auth, messages) }
+            val state by vm.state.collectAsStateWithLifecycle()
+            val context = LocalContext.current
+            AuthScreen(
+                state,
+                onEdit = vm::edit,
+                onGoogle = { vm.signInWithGoogle(context, back) },
+                onSubmit = { vm.submit(back) },
+                onBack = back
+            )
+        }
+        composable(Routes.SETTINGS) {
+            val vm = viewModel { SettingsViewModel(auth, container.settings, container.account, messages) }
+            val state by vm.state.collectAsStateWithLifecycle()
+            SettingsScreen(
+                state,
+                SettingsActions(
+                    onBack = back,
+                    onTheme = { vm.setTheme(it) },
+                    onSync = { vm.sync() },
+                    onBlockedUsers = { go(Routes.BLOCKED) },
+                    onSignOut = vm::signOut,
+                    onDeleteAccount = vm::deleteAccount
+                )
+            )
+        }
+        composable(Routes.BLOCKED) {
+            val vm = viewModel { BlockedUsersViewModel(social, messages) }
+            val users by vm.users.collectAsStateWithLifecycle()
+            BlockedUsersScreen(users, onUnblock = { vm.unblock(it) }, onBack = back)
         }
     }
 }
+
+@Composable
+private fun Profile(
+    container: AppContainer,
+    messages: Messages,
+    changes: PostChanges,
+    uid: String?,
+    onBack: (() -> Unit)?,
+    onMenu: (() -> Unit)?,
+    onSignIn: () -> Unit,
+    postActions: ((Post) -> Unit) -> PostActions
+) {
+    val vm = viewModel { ProfileViewModel(container.auth, container.library, container.social, messages, changes, uid) }
+    val state by vm.state.collectAsStateWithLifecycle()
+    LaunchedEffect(state.me?.uid) { vm.load() }
+    ProfileScreen(
+        state,
+        posts = postActions(vm::toggleLike),
+        actions = ProfileActions(
+            onBack = onBack,
+            onMenu = onMenu,
+            onSignIn = onSignIn,
+            onRetry = vm::load,
+            onFollow = vm::toggleFollow,
+            onBlock = vm::setBlocked,
+            onReport = vm::report,
+            onSave = { name, bio -> vm.save(name, bio) },
+            onLoadMore = vm::loadMore
+        )
+    )
+}
+
+private fun NavBackStackEntry.string(key: String): String? = arguments?.getString(key)
