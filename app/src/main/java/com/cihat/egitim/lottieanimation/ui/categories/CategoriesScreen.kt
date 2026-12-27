@@ -105,7 +105,7 @@ fun CategoriesScreen(state: CategoriesState, actions: CategoriesActions) {
         floatingActionButton = {
             ExtendedFloatingActionButton(
                 onClick = { creatingRoot = true },
-                icon = { Icon(Icons.Default.Add, contentDescription = null) },
+                icon = { Icon(Icons.Default.Add, contentDescription = "Kategori ekle") },
                 text = { Text("Kategori ekle") }
             )
         }

@@ -56,7 +56,11 @@ fun Avatar(name: String, photoUrl: String?, size: Dp, modifier: Modifier = Modif
         Text(
             text = name.trim().take(1).uppercase(Locale.forLanguageTag("tr")).ifEmpty { "?" },
             color = MaterialTheme.colorScheme.onPrimaryContainer,
-            style = if (size < 32.dp) MaterialTheme.typography.labelSmall else MaterialTheme.typography.titleMedium
+            style = when {
+                size < 32.dp -> MaterialTheme.typography.labelSmall
+                size < 64.dp -> MaterialTheme.typography.titleMedium
+                else -> MaterialTheme.typography.headlineLarge
+            }
         )
         if (photoUrl != null) {
             AsyncImage(
@@ -171,5 +175,8 @@ fun CategoryPicker(categories: List<Category>, selectedId: String?, onSelect: (S
 
 const val NO_CATEGORY = "Kategorisiz"
 
-fun relativeTime(at: Long): String =
-    DateUtils.getRelativeTimeSpanString(at, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString()
+fun relativeTime(at: Long): String {
+    val now = System.currentTimeMillis()
+    return if (now - at < DateUtils.MINUTE_IN_MILLIS) "Az önce"
+    else DateUtils.getRelativeTimeSpanString(at, now, DateUtils.MINUTE_IN_MILLIS).toString()
+}

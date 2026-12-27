@@ -73,12 +73,13 @@ fun QuizCard(
                 modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                owner?.let {
-                    Avatar(it.name, it.photoUrl, 28.dp)
-                    Spacer(Modifier.width(8.dp))
-                    Text(it.name, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                    owner?.let {
+                        Avatar(it.name, it.photoUrl, 28.dp)
+                        Spacer(Modifier.width(8.dp))
+                        Text(it.name, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
                 }
-                Spacer(Modifier.weight(1f))
                 quiz.source?.let { SourceBadge(it, onAuthor) }
             }
         }

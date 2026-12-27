@@ -82,7 +82,7 @@ fun LibraryScreen(state: LibraryState, actions: LibraryActions) {
             floatingActionButton = {
                 ExtendedFloatingActionButton(
                     onClick = { showCreate = true },
-                    icon = { Icon(Icons.Default.Add, contentDescription = null) },
+                    icon = { Icon(Icons.Default.Add, contentDescription = "Quiz ekle") },
                     text = { Text("Quiz ekle") }
                 )
             }

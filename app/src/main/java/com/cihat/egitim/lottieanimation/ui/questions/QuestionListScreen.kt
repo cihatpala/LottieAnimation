@@ -83,7 +83,7 @@ fun QuestionListScreen(
         floatingActionButton = {
             ExtendedFloatingActionButton(
                 onClick = onAdd,
-                icon = { Icon(Icons.Default.Add, contentDescription = null) },
+                icon = { Icon(Icons.Default.Add, contentDescription = "Soru ekle") },
                 text = { Text("Soru ekle") }
             )
         }

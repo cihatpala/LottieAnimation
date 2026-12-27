@@ -12,6 +12,7 @@ import androidx.credentials.exceptions.NoCredentialException
 import com.cihat.egitim.lottieanimation.domain.model.AppError
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** Shows the Google account picker. [webClientId] is generated from google-services.json. */
 class GoogleIdTokenProvider(
@@ -33,16 +34,26 @@ class GoogleIdTokenProvider(
             throw AppError.Unknown(e)
         }
         if (credential !is CustomCredential ||
-            credential.type != GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
+            credential.type !in setOf(
+                GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL,
+                GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_SIWG_CREDENTIAL
+            )
         ) throw AppError.Unknown()
         return GoogleIdTokenCredential.createFrom(credential.data).idToken
     }
 
+    /** Must never hold up signing out, so it gives up quickly on a phone that does not answer. */
     suspend fun clear() {
         try {
-            CredentialManager.create(appContext).clearCredentialState(ClearCredentialStateRequest())
+            withTimeoutOrNull(CLEAR_TIMEOUT_MS) {
+                CredentialManager.create(appContext).clearCredentialState(ClearCredentialStateRequest())
+            }
         } catch (_: ClearCredentialException) {
             // Only affects which account is suggested next time.
         }
+    }
+
+    private companion object {
+        const val CLEAR_TIMEOUT_MS = 3_000L
     }
 }
